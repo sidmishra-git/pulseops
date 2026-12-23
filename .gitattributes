@@ -1,0 +1,5 @@
+# Keep Linux line endings even on Windows. A shell script with Windows line endings
+# fails inside a Linux container with a confusing "\r: command not found" error.
+* text=auto eol=lf
+*.png binary
+*.pdf binary

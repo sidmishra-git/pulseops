@@ -1,0 +1,119 @@
+# The whole system on your computer with one command:
+#
+#   docker compose up --build
+#
+#   App              http://localhost:8000      (API docs at /docs)
+#   Emails           http://localhost:8025      (every email the app sends lands here)
+#   Demo target      http://localhost:9000/control   (break and fix a fake API)
+#
+# These passwords are for your own computer only. Nothing here is reachable from outside.
+name: pulseops
+
+x-env: &env
+  APP_ENV: development
+  DATABASE_URL: postgresql+psycopg://pulseops:pulseops@postgres:5432/pulseops
+  REDIS_URL: redis://redis:6379/0
+  PUBLIC_BASE_URL: http://localhost:8000
+  MIN_INTERVAL_SECONDS: "10" # short intervals make the demo quick
+  ALLOWED_PRIVATE_HOSTS: demo-target # lets monitors reach the fake API below
+  EMAIL_BACKEND: smtp
+  SMTP_HOST: mailpit
+  SMTP_PORT: "1025"
+
+x-app: &app
+  image: pulseops-app
+  pull_policy: never # built by the "migrate" service below
+  environment: *env
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: pulseops
+      POSTGRES_PASSWORD: pulseops
+      POSTGRES_DB: pulseops
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pulseops"]
+      interval: 3s
+      retries: 20
+
+  redis:
+    image: redis:8-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      retries: 20
+
+  mailpit:
+    image: axllent/mailpit
+    ports:
+      - "127.0.0.1:8025:8025"
+
+  demo-target:
+    image: python:3.14-slim
+    command: ["python", "-u", "/srv/server.py"]
+    volumes:
+      - ./infrastructure/demo-target:/srv:ro
+    ports:
+      - "127.0.0.1:9000:9000"
+
+  # Creates or updates the database tables, then exits.
+  migrate:
+    <<: *app
+    build:
+      context: .
+      dockerfile: infrastructure/Dockerfile
+      target: production
+    pull_policy: build
+    command: ["alembic", "upgrade", "head"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  api:
+    <<: *app
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on: &after-setup
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  worker:
+    <<: *app
+    command:
+      ["celery", "-A", "app.worker.celery_app", "worker", "--concurrency=4", "--loglevel=info"]
+    depends_on: *after-setup
+    restart: unless-stopped
+
+  scheduler:
+    <<: *app
+    command: ["python", "-m", "app.scheduler.main"]
+    depends_on: *after-setup
+    restart: unless-stopped
+
+  # Not started by "up". Run with:  docker compose run --rm --build tests
+  tests:
+    profiles: ["test"]
+    image: pulseops-tests
+    build:
+      context: .
+      dockerfile: infrastructure/Dockerfile
+      target: test
+    environment:
+      APP_ENV: test
+      DATABASE_URL: postgresql+psycopg://pulseops:pulseops@postgres:5432/pulseops_test
+      REDIS_URL: redis://redis:6379/15
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+volumes:
+  pgdata:

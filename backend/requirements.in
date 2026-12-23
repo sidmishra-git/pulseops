@@ -1,0 +1,19 @@
+# What the application needs. After editing this file, rebuild requirements.txt with:
+#   pip install uv
+#   uv pip compile requirements.in -o requirements.txt --universal
+fastapi
+uvicorn[standard]
+sqlalchemy
+psycopg[binary]
+alembic
+pydantic[email]
+pydantic-settings
+celery
+redis
+httpx
+argon2-cffi
+opentelemetry-sdk
+opentelemetry-exporter-otlp-proto-http
+opentelemetry-instrumentation-fastapi
+opentelemetry-instrumentation-celery
+sentry-sdk

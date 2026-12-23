@@ -1,0 +1,40 @@
+# Free deployment on Render. In the Render dashboard choose New > Blueprint and pick
+# your repository. The database is NOT here: create a free one on Supabase and paste
+# its connection string when Render asks for DATABASE_URL. See docs/SETUP_AND_DEPLOY.md.
+services:
+  - type: keyvalue
+    name: pulseops-redis
+    plan: free
+    maxmemoryPolicy: noeviction # never silently drop queued jobs
+    ipAllowList: [] # reachable only from your own Render services, not the internet
+
+  - type: web
+    name: pulseops
+    runtime: docker
+    plan: free
+    dockerfilePath: ./infrastructure/Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    autoDeployTrigger: checksPass # deploy only after the GitHub tests pass
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: pulseops-redis
+          property: connectionString
+      - key: DATABASE_URL
+        sync: false # Render asks you for the value
+      - key: EMAIL_BACKEND
+        sync: false # type "resend" (or "console" to only write emails to the logs)
+      - key: EMAIL_FROM
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: METRICS_TOKEN
+        generateValue: true
+      - key: DB_POOL_SIZE
+        value: "3"
+      - key: DB_MAX_OVERFLOW
+        value: "2"

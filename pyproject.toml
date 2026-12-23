@@ -1,0 +1,27 @@
+# Settings for the code checkers and the tests. Run all commands from the project root.
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["backend", "tests"]  # so imports of our own code are grouped correctly
+extend-exclude = ["backend/migrations/versions", "frontend"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+
+[tool.mypy]
+python_version = "3.13"
+packages = ["app"]
+mypy_path = "backend"
+plugins = ["pydantic.mypy"]
+ignore_missing_imports = true
+check_untyped_defs = true
+
+[tool.pytest.ini_options]
+pythonpath = ["backend"]
+testpaths = ["tests"]
+addopts = "-q"
+filterwarnings = [
+    # FastAPI's test client suggests a newer HTTP library. Harmless for these tests.
+    "ignore:Using `httpx` with `starlette.testclient`",
+]

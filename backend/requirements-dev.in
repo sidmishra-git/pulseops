@@ -1,0 +1,7 @@
+# Extra tools for testing and code checks.
+-c requirements.txt
+-r requirements.in
+pytest
+ruff
+mypy
+types-redis
